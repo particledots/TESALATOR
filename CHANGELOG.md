@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — milestone 1 (built 2026-12-08; not yet tested in Logic)
+## 0.1.0 — milestone 1 (tested in Logic on both Macs 2026-12-08: works)
 
 - One triangle-core oscillator per voice: Square / Sub (unison, one or two octaves down), Triangle, Sine, the PWM wave
   (split triangle morphing into a stepped triangle, with Width, Shape and Mod Amt) and the wavefolder (Fold, Symmetry).
@@ -14,3 +14,5 @@
 - The complete control list (40 controls) is fixed from this version: `check/golden/layout-0.1.0.txt`. A project saved
   by 0.1.0 is stored in `check/golden/state-0.1.0.xml` and restored by every later version's check.
 - Engine self-test, plugin-layer check (`TesalatorCheck`), auval and pluginval (both can fail the build).
+- Tested in Logic on the M4 Mac mini and the Intel Mac: everything in the test list works; no notable audio artifacts
+  or crackling. Details in the README's Test results.

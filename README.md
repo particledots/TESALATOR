@@ -5,7 +5,7 @@ sub, triangle, sine, a morphing PWM wave and a wavefolder, with FM, soft sync an
 Instruō tš-L (Version 2). It is not a copy, contains no Instruō code or artwork, and is not affiliated with Instruō.
 The module's manual was used only to understand what the controls do.
 
-Status: **milestone 1 (version 0.1.0) built; waiting for the test in Logic on both Macs.**
+Status: **milestone 1 (version 0.1.0) finished: tested in Logic on both Macs and works.** Next: milestone 2.
 
 ## The panel
 
@@ -165,4 +165,13 @@ Every push runs the **Build TESALATOR** workflow (GitHub Actions). Nothing is co
 
 ## Test results
 
-None yet.
+**0.1.0, 2026-12-08: works.** Tested in Logic on both Macs (M4 Mac mini and the Intel Mac), build of commit 1379cf7
+(Actions run 48170148592). Reported working:
+
+1. Install.
+2. Opening the plugin and playing.
+3. FM and soft sync.
+4. PWM shape and wavefolder.
+5. Side chain.
+6. Switching Quality with a chord held: no notable audio artifacts or crackling.
+7. Resizing; save and reopen.
