@@ -5,8 +5,7 @@ sub, triangle, sine, a morphing PWM wave and a wavefolder, with FM, soft sync an
 Instruō tš-L (Version 2). It is not a copy, contains no Instruō code or artwork, and is not affiliated with Instruō.
 The module's manual was used only to understand what the controls do.
 
-Status: **milestone 2 (version 0.2.0, the last one) is built and waiting for its test in Logic.** Milestone 1 (0.1.0)
-is finished: tested in Logic on both Macs and works.
+Status: **finished (version 0.2.0).** Both milestones are tested in Logic and work.
 
 ## The panel
 
@@ -180,7 +179,7 @@ Every push runs the **Build TESALATOR** workflow (GitHub Actions). Nothing is co
 ## Plan
 
 1. **Milestone 1 (0.1.0)**: everything above, with the complete control list. Tested on both Macs.
-2. **Milestone 2 (0.2.0, built)**: factory presets (Init, the manual's East Coast, FM and Folded PWM voices, and 9 of my own,
+2. **Milestone 2 (0.2.0, the last one)**: factory presets (Init, the manual's East Coast, FM and Folded PWM voices, and 9 of my own,
    level matched, never touching Pitch Snap, Scale, Key or Quality) and polish. No change to the control list. Tested
    on the Intel Mac.
 
@@ -194,6 +193,15 @@ Every push runs the **Build TESALATOR** workflow (GitHub Actions). Nothing is co
 - Separate outputs for each of the five waves.
 
 ## Test results
+
+**0.2.0, 2026-12-08: works.** Tested in Logic on the Intel Mac, build of commit c314221 (Actions run 48181207852).
+Reported:
+
+1. Install.
+2. A project saved with 0.1.0: sounds the same, and the Preset menu reads Custom.
+3. The presets: work. No crackles, pops or artifacts, and no silence.
+4. Choosing presets: Pitch Snap, Scale, Key and Quality did not change.
+5. A knob moved after choosing a preset is still there after save and reopen.
 
 **0.1.0, 2026-12-08: works.** Tested in Logic on both Macs (M4 Mac mini and the Intel Mac), build of commit 1379cf7
 (Actions run 48170148592). Reported working:

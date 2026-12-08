@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — milestone 2 (waiting for its test in Logic)
+## 0.2.0 — milestone 2 (tested in Logic on the Intel Mac 2026-12-08: works)
 
 - Factory presets, and the Preset menu turned on: Init, the manual's East Coast, FM and Folded PWM voices, Glide Sub
   Bass, Wheel Sync Lead, Split Triangle Pad, Stepped Organ, Glass Bell, Fold Pluck, PWM Brass, Self-Patch Growl and
@@ -11,6 +11,8 @@
 - The panel: the "M2" mark is gone and the Preset menu is a little wider.
 - Fixed: the plugin's hidden description text was cut off at a ";".
 - `check/golden/state-0.2.0.xml` is restored by every later version's check.
+- Tested in Logic on the Intel Mac: everything in the test list works; no crackles, pops, artifacts or silent
+  presets. Details in the README's Test results.
 
 ## 0.1.0 — milestone 1 (tested in Logic on both Macs 2026-12-08: works)
 
