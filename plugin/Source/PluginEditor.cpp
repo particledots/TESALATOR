@@ -608,6 +608,7 @@ void TesalatorPanel::timerCallback()
     const int end = proc.getEngine().scopePosition();
     for (int v = 0; v < vCount; ++v)
         updateScope (v, slow, end);
+    tickAreas.clearQuick();
     for (auto& l : lives)
     {
         const auto now = l.state();
@@ -615,7 +616,8 @@ void TesalatorPanel::timerCallback()
         if (scope || now != l.shown)
         {
             l.shown = now;
-            repaint (l.area.getSmallestIntegerContainer());
+            tickAreas.add (l.area.getSmallestIntegerContainer());
+            repaint (tickAreas.getLast());
         }
     }
 }

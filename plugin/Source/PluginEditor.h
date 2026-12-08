@@ -29,6 +29,8 @@ public:
     // For the check program: the fixed artwork layer, and the areas that can be redrawn 30 times a second (panel units).
     juce::Component& getBackdrop() { return backdrop; }
     juce::Array<juce::Rectangle<int>> liveAreas() const;
+    // For the check program: what the last tick asked to have redrawn (panel units).
+    const juce::Array<juce::Rectangle<int>>& lastTickAreas() const { return tickAreas; }
     // For the check program: the box of every text the artwork and the live parts draw now (panel units).
     std::vector<juce::Rectangle<float>> textBoxes();
     // For the check program: a control by its parameter id ("id:value" for a patch lamp), and the Preset menu.
@@ -72,6 +74,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> owned;
     std::vector<std::pair<juce::String, juce::Component*>> byId;
     std::vector<Live> lives;
+    juce::Array<juce::Rectangle<int>> tickAreas;
     juce::ComboBox presetMenu, zoomMenu;
     TsMenu* qualityMenu = nullptr;
     std::array<std::vector<float>, kNumScopeViews> traces;     // each scope's line, -1..+1

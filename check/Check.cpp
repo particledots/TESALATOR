@@ -688,19 +688,34 @@ static void testPanel()
 
 // ------------------------------------------------------------------------------------------------ 7. drawing cost
 
+// What is timed as "the live update" is exactly what the timer asks to have redrawn while notes are playing: every
+// scope, plus any lamp or value that changed since the tick before.
 static void testDrawingCost()
 {
     for (const int z : { 1, 4 })
     {
-        TesalatorAudioProcessor proc;
+        Runner r (48000.0, 512);
+        auto& proc = r.proc;
         proc.setZoom (z);
         std::unique_ptr<juce::AudioProcessorEditor> edBase (proc.createEditor());
         auto* ed = dynamic_cast<TesalatorAudioProcessorEditor*> (edBase.get());
         if (ed == nullptr) { CHECK (false, "the panel opens"); return; }
         const float s = TesalatorAudioProcessor::kZooms[z];
+        auto& panel = ed->getPanel();
+        for (int note : { 48, 55, 60, 64 })
+            r.noteOn (note);
+        r.run (40);
+        panel.tickNow();
+        r.run (3);                      // about a thirtieth of a second later
+        panel.tickNow();
+        const auto areas = panel.lastTickAreas();
+        const int all = panel.liveAreas().size();
+        CHECK (areas.size() >= 8 && areas.size() <= 14 && areas.size() < all,
+               "zoom %.0f%%: a tick while playing redraws the scopes and little else (%d of %d live parts)", s * 100.0f, areas.size(), all);
+
         juce::Image img (juce::Image::ARGB, ed->getWidth(), ed->getHeight(), true);
         juce::RectangleList<int> live;
-        for (const auto& a : ed->getPanel().liveAreas())
+        for (const auto& a : areas)
             live.add (a.toFloat().transformedBy (juce::AffineTransform::scale (s)).getSmallestIntegerContainer());
         auto timeIt = [&] (bool liveOnly, int n)
         {
@@ -713,14 +728,15 @@ static void testDrawingCost()
             }
             return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count() / n;
         };
-        auto& backdrop = ed->getPanel().getBackdrop();
+        auto& backdrop = panel.getBackdrop();
         backdrop.setBufferedToImage (false);
         timeIt (false, 3);
         const double whole = timeIt (false, 20);
         backdrop.setBufferedToImage (true);
         timeIt (true, 3);
         const double tick = timeIt (true, 60);
-        std::printf ("drawing at zoom %.0f%%: live update %.2f ms, whole panel every time %.2f ms\n", s * 100.0f, tick, whole);
+        std::printf ("drawing at zoom %.0f%%: live update %.2f ms (%d parts), whole panel every time %.2f ms\n",
+                     s * 100.0f, tick, areas.size(), whole);
         CHECK (tick < 0.6 * whole, "zoom %.0f%%: the live update (%.2f ms) is much lighter than drawing the whole panel (%.2f ms)", s * 100.0f, tick, whole);
         CHECK (tick < 6.0, "zoom %.0f%%: the live update takes %.2f ms (limit 6 ms; 30 updates a second)", s * 100.0f, tick);
     }
