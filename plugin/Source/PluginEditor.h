@@ -1,0 +1,95 @@
+// The TESALATOR panel in the "gold sections" look. Laid out at 680 x 744 units like the approved draft (2026-12-08) and
+// scaled to the window by the Zoom menu (75% to 200%, saved with the project).
+//
+// Drawing is split in two so the panel stays light to draw (as in Triune):
+//   - the fixed artwork (frames, titles, labels, the patch bay's lines, the flow lines) is a child component drawn once
+//     into a stored picture (again only when the window opens or the zoom changes);
+//   - 30 times a second only the live parts are redrawn: the scopes, the lamps, and any value text that has changed.
+//     Nothing is drawn while the window is closed.
+
+#pragma once
+
+#include "PluginProcessor.h"
+#include "Controls.h"
+#include <array>
+
+class TesalatorPanel : public juce::Component, private juce::Timer
+{
+public:
+    explicit TesalatorPanel (TesalatorAudioProcessor&);
+    ~TesalatorPanel() override;
+
+    void paintOverChildren (juce::Graphics&) override;
+    void attachPopups (juce::Component* parent);
+    void tickNow() { timerCallback(); }     // for the check program: what the timer does 30 times a second
+
+    std::function<void (int)> onZoomChosen;
+    juce::ComboBox& getZoomMenu() { return zoomMenu; }
+
+    // For the check program: the fixed artwork layer, and the areas that can be redrawn 30 times a second (panel units).
+    juce::Component& getBackdrop() { return backdrop; }
+    juce::Array<juce::Rectangle<int>> liveAreas() const;
+    // For the check program: the box of every text the artwork and the live parts draw now (panel units).
+    std::vector<juce::Rectangle<float>> textBoxes();
+    // For the check program: a control by its parameter id ("id:value" for a patch lamp), and the Preset menu.
+    juce::Component* findControl (const juce::String& id) const;
+    juce::ComboBox& getPresetMenu() { return presetMenu; }
+    // For the check program: what a value text shows now ("" if there is none for that id).
+    juce::String shownText (const juce::String& id) const;
+
+    static constexpr int kNumScopeViews = 9;
+
+private:
+    struct Backdrop : public juce::Component
+    {
+        void paint (juce::Graphics& g) override { TesalatorPanel::paintArt (g); }
+    };
+    // One live part: where it is, how to draw it, and what it depends on (redrawn when that changes).
+    struct Live
+    {
+        juce::String id;                                    // the control it belongs to
+        juce::Rectangle<float> area;
+        std::function<juce::String()> state;                // what is shown now
+        std::function<void (juce::Graphics&, const juce::String&)> draw;
+        juce::String shown;
+    };
+
+    static void paintArt (juce::Graphics&);
+    void timerCallback() override;
+    TsKnob& knob (const char* id, float cx, float cy, float ring);
+    TsSegments& segs (const char* id, juce::StringArray labels, juce::Rectangle<float> r, TsSegments::Kind kind, float rowH = 15.0f);
+    TsMenu& menu (const char* id, const juce::String& name, juce::Rectangle<float> r);
+    TsRouteLamp& lamp (const char* id, int value, float cx, float cy);
+    void caption (const char* id, const char* name, float cx, float y);
+    void value (const char* id, float cx, float y, float halfWidth, std::function<juce::String()> text);
+    void updateScope (int view, bool slow, int end);
+    void updateDimming();
+    bool isDimmed (const juce::String& id) const;
+
+    TesalatorAudioProcessor& proc;
+    TsLookAndFeel lnf;
+    Backdrop backdrop;
+    std::vector<std::unique_ptr<juce::Component>> owned;
+    std::vector<std::pair<juce::String, juce::Component*>> byId;
+    std::vector<Live> lives;
+    juce::ComboBox presetMenu, zoomMenu;
+    TsMenu* qualityMenu = nullptr;
+    std::array<std::vector<float>, kNumScopeViews> traces;     // each scope's line, -1..+1
+    float mixGain = 1.0f;
+    float outLevel = 0.0f, sideLevel = 0.0f;                   // the lamps' levels (rise at once, fall gently)
+};
+
+class TesalatorAudioProcessorEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit TesalatorAudioProcessorEditor (TesalatorAudioProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    TesalatorPanel& getPanel() { return panel; }
+
+private:
+    void applyZoom (int zoomIndex);
+    TesalatorAudioProcessor& proc;
+    TesalatorPanel panel;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TesalatorAudioProcessorEditor)
+};
