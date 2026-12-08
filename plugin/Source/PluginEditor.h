@@ -66,6 +66,7 @@ private:
     void value (const char* id, float cx, float y, float halfWidth, std::function<juce::String()> text);
     void updateScope (int view, bool slow, int end);
     void updateDimming();
+    void updatePresetMenu();
     bool isDimmed (const juce::String& id) const;
 
     TesalatorAudioProcessor& proc;
@@ -77,6 +78,7 @@ private:
     juce::Array<juce::Rectangle<int>> tickAreas;
     juce::ComboBox presetMenu, zoomMenu;
     TsMenu* qualityMenu = nullptr;
+    int shownPresetId = -2;                                    // what the Preset menu shows (see updatePresetMenu)
     std::array<std::vector<float>, kNumScopeViews> traces;     // each scope's line, -1..+1
     float mixGain = 1.0f;
     float outLevel = 0.0f, sideLevel = 0.0f;                   // the lamps' levels (rise at once, fall gently)

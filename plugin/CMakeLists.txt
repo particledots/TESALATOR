@@ -13,7 +13,7 @@ juce_add_plugin(Tesalator
     FORMATS                     AU VST3
     PRODUCT_NAME                "TESALATOR"
     PLUGIN_NAME                 "TESALATOR"
-    DESCRIPTION                 "Triangle-core instrument (inspired by the Instruo ts-L; not affiliated)"
+    DESCRIPTION                 "Triangle-core instrument (inspired by the Instruo ts-L, not affiliated)"
     IS_SYNTH                    TRUE
     NEEDS_MIDI_INPUT            TRUE
     NEEDS_MIDI_OUTPUT           FALSE

@@ -5,14 +5,15 @@ sub, triangle, sine, a morphing PWM wave and a wavefolder, with FM, soft sync an
 Instruō tš-L (Version 2). It is not a copy, contains no Instruō code or artwork, and is not affiliated with Instruō.
 The module's manual was used only to understand what the controls do.
 
-Status: **milestone 1 (version 0.1.0) finished: tested in Logic on both Macs and works.** Next: milestone 2.
+Status: **milestone 2 (version 0.2.0, the last one) is built and waiting for its test in Logic.** Milestone 1 (0.1.0)
+is finished: tested in Logic on both Macs and works.
 
 ## The panel
 
 The panel is in the "gold sections" look of Anamnesis 0.3.1: black, gold hairline frames grouping the controls, cream
 knob caps inside gold range arcs, and blue lamps as the only colour (they mean "on" or "chosen"). From the top:
 
-- **Preset / Quality**. The Preset menu arrives in 0.2.0 (dimmed, marked M2).
+- **Preset / Quality**. The factory presets (below) and the Quality menu.
 - **Side chain** (Gain and a lamp that lights while sound arrives), **Source osc** and **LFO**: the three outside
   sources. Their lines run down into the patch bay.
 - **Patch**: four rows (**To FM, To Sync, To PWM, To Fold**) and a column for every source. Click a lamp to patch that
@@ -31,7 +32,7 @@ A control that does nothing at the moment is dimmed but still works (so it can b
 Gain, the Source oscillator or the LFO when nothing is patched from it; FM depth and Lin / Exp with nothing patched to
 FM; Mod Amt with nothing patched to PWM; the envelope, Velocity and Voices in Drone.
 
-## What it does (milestone 1)
+## What it does
 
 **The oscillator.** One triangle core per voice; every other wave is made from that triangle, so they stay locked to it.
 
@@ -66,6 +67,31 @@ the triangle changes direction when the source starts a new cycle.
 (amount at 0). One note at velocity 100 plays at about -22 dB RMS. All five levels full on eight notes goes well over
 full scale (turn Volume down for that).
 
+## Presets
+
+Choose them from the Preset menu on the panel.
+
+| Preset | What it is |
+|---|---|
+| Init | Every control at its default |
+| East Coast Voice | Manual, page 13: Square one octave down, PWM and Triangle |
+| FM Voice | Manual, page 15: the Sine, with a second sine (the Source oscillator) on FM, linear |
+| Folded PWM Voice | Manual, page 17: PWM patched into Fold; I added slow movement of the PWM width |
+| Glide Sub Bass | Sine and square, low, Mono with glide |
+| Wheel Sync Lead | Soft-synced octave lead; the **mod wheel** tears the tone |
+| Split Triangle Pad | The split triangle, slowly swept, soft attack |
+| Stepped Organ | The stepped triangle with sine and square, full sustain |
+| Glass Bell | Inharmonic FM, struck |
+| Fold Pluck | The envelope patched into Fold |
+| PWM Brass | The envelope moving the PWM width |
+| Self-Patch Growl | The voice's own low square patched into Fold, Mono |
+| Folding Drone | **Drone**: sounds at once and keeps sounding; very slow folding |
+
+A preset sets every control that makes the sound. It **never changes Pitch Snap, Scale, Key or Quality**, and none of
+them needs the side chain. They are level matched: one note (C4, velocity 100) is within 1.5 dB of Init (Fold Pluck is
+set 1 dB under, so a chord of four stays below full scale). The manual's three patches also run through a filter,
+which TESALATOR does not have. The chosen preset is saved with the project; a project saved by 0.1.0 reads **Custom**.
+
 ### How the module maps to the plugin
 
 | tš-L | TESALATOR |
@@ -98,9 +124,12 @@ Every push runs the **Build TESALATOR** workflow (GitHub Actions). Nothing is co
 
 1. **Engine self-test** (Linux): pitch; every wave, the Sub octaves and the PWM shapes; every patch source into every
    input; FM, soft sync, wavefolder; aliasing per wave and per Quality; voices, stealing, Mono, Drone, Glide; the
-   first-load sound; switching patch lamps and Quality while playing does not click; heavy random automation; CPU limits.
+   first-load sound; switching patch lamps and Quality while playing does not click; heavy random automation; CPU limits;
+   **old sounds unchanged** (90 random performances give identical output on this engine and on the frozen 0.1.0 copy);
+   the presets (levels, peaks, tuning, never touching Pitch Snap, Scale, Key or Quality).
 2. **Plugin-layer check** (`TesalatorCheck`, Linux, no host): the control list against `check/golden/layout-0.1.0.txt`;
-   saved projects; Quality; MIDI timing, bend, wheel, aftertouch and the side chain; the panel at every zoom (the title
+   saved projects (from 0.1.0 and 0.2.0); a 0.1.0 project plays sample for sample as on the frozen 0.1.0 engine; the
+   presets and the Preset menu; Quality; MIDI timing, bend, wheel, aftertouch and the side chain; the panel at every zoom (the title
    between its ornaments, measured in the drawn pixels), every text fits and touches nothing, no controls overlap, the
    dimming, the patch lamps and menus; the stored artwork is used and the live update costs much less than drawing the
    whole panel; heavy automation. The run uploads **panel-pictures** (also the PWM shapes at the four ends).
@@ -123,7 +152,8 @@ Every push runs the **Build TESALATOR** workflow (GitHub Actions). Nothing is co
 
 | Folder | What it is |
 |---|---|
-| `engine/` | The audio engine. Plain C++, no plugin code. Reusable for later plugins. |
+| `engine/` | The audio engine and the presets. Plain C++, no plugin code. Reusable for later plugins. |
+| `engine/tests/reference/v010/` | The frozen copy of the 0.1.0 engine, only for the tests. Never edited. |
 | `plugin/` | The plugin wrapper: what Logic sees, the list of controls (`Parameters`), and the panel. |
 | `check/` | `TesalatorCheck`: tests the plugin layer without a host, and its stored references (`golden/`). |
 | `tools/install/` | The same installer as the other particledots plugins (unchanged). |
@@ -150,7 +180,7 @@ Every push runs the **Build TESALATOR** workflow (GitHub Actions). Nothing is co
 ## Plan
 
 1. **Milestone 1 (0.1.0)**: everything above, with the complete control list. Tested on both Macs.
-2. **Milestone 2 (0.2.0)**: factory presets (Init, the manual's East Coast, FM and Folded PWM voices, and 9 of my own,
+2. **Milestone 2 (0.2.0, built)**: factory presets (Init, the manual's East Coast, FM and Folded PWM voices, and 9 of my own,
    level matched, never touching Pitch Snap, Scale, Key or Quality) and polish. No change to the control list. Tested
    on the Intel Mac.
 

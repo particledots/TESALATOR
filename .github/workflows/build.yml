@@ -31,7 +31,7 @@ jobs:
             exit 1
           fi
           echo "::notice::ENGINE-TEST: $(grep -h 'engine tests:' engine-test.log | head -n 1)"
-          grep -hE "^([0-9]+: )?(first load|8 notes|aliasing|  (quality|[248]x|first-load|no note))" engine-test.log | while IFS= read -r line; do echo "::notice::ENGINE-CPU: $line"; done
+          grep -hE "^([0-9]+: )?(against the frozen|first load|8 notes|aliasing|  (quality|[248]x|first-load|no note))" engine-test.log | while IFS= read -r line; do echo "::notice::ENGINE-CPU: $line"; done
 
   plugin-check:
     name: Plugin-layer check (no host)
@@ -56,7 +56,7 @@ jobs:
             exit 1
           fi
           echo "::notice::PLUGIN-CHECK: $(grep -h 'plugin checks:' plugin-check.log | head -n 1)"
-          grep -hE "^(control list|title|drawing|panel:|saved project|first load|midi|plugin cpu)" plugin-check.log | while IFS= read -r line; do echo "::notice::PLUGIN-CHECK: $line"; done
+          grep -hE "^(control list|title|drawing|panel:|saved project|old project|presets:|first load|midi|plugin cpu)" plugin-check.log | while IFS= read -r line; do echo "::notice::PLUGIN-CHECK: $line"; done
 
       - name: Pictures of the panel
         run: |

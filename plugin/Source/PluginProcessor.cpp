@@ -44,6 +44,64 @@ tesalator::Params TesalatorAudioProcessor::readParams() const
     return P;
 }
 
+namespace
+{
+    // The four controls a preset leaves alone: the player's own pitch and quality set-up.
+    bool isPlayersSetting (const juce::String& id)
+    {
+        return id == TsParams::pitchSnap || id == TsParams::pitchScale || id == TsParams::pitchKey || id == TsParams::quality;
+    }
+}
+
+void TesalatorAudioProcessor::applyParams (const tesalator::Params& P)
+{
+    namespace id = TsParams;
+    auto set = [this] (const char* name, float value)
+    {
+        jassert (! isPlayersSetting (name));
+        if (auto* p = apvts.getParameter (name))
+            p->setValueNotifyingHost (p->convertTo0to1 (value));
+    };
+    auto choice = [&set] (const char* name, int value) { set (name, (float) value); };
+    auto flag = [&set] (const char* name, bool value) { set (name, value ? 1.0f : 0.0f); };
+
+    set (id::coarse, P.coarse);          set (id::fine, P.fine);
+    flag (id::lfoMode, P.lfoMode);       choice (id::sub, P.sub);
+    choice (id::srcRatio, P.srcRatio);   set (id::srcFine, P.srcFine);
+    choice (id::srcWave, P.srcWave);     flag (id::srcKeys, P.srcKeys);
+    choice (id::fmFrom, P.fmFrom);       set (id::fmDepth, P.fmDepth);
+    choice (id::fmType, P.fmType);       choice (id::syncFrom, P.syncFrom);
+    set (id::pwmWidth, P.pwmWidth);      set (id::pwmShape, P.pwmShape);
+    choice (id::pwmFrom, P.pwmFrom);     set (id::pwmAmount, P.pwmAmount);
+    set (id::fold, P.fold);              set (id::symmetry, P.symmetry);
+    choice (id::foldFrom, P.foldFrom);
+    set (id::lfoRate, P.lfoRate);        choice (id::lfoWave, P.lfoWave);
+    set (id::scGain, P.scGain);
+    for (int o = 0; o < tesalator::kNumOutputs; ++o) set (id::mix[o], P.mix[o]);
+    set (id::volume, P.volume);
+    set (id::envAttack, P.envAttack);    set (id::envDecay, P.envDecay);
+    set (id::envSustain, P.envSustain);  set (id::envRelease, P.envRelease);
+    set (id::velocity, P.velocity);      choice (id::ampMode, P.ampMode);
+    choice (id::voices, P.voices);       set (id::glide, P.glide);
+}
+
+void TesalatorAudioProcessor::setCurrentProgram (int index)
+{
+    index = juce::jlimit (0, getNumPrograms() - 1, index);
+    if (index == 0)
+    {
+        // "Init": every control back to its default, except the player's own pitch and quality set-up.
+        for (auto* base : getParameters())
+            if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (base))
+                if (! isPlayersSetting (p->paramID))
+                    p->setValueNotifyingHost (p->getDefaultValue());
+    }
+    else
+        applyParams (tesalator::presets::get (index));
+    programIndex = index;
+    presetShown = index;
+}
+
 void TesalatorAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.setParams (readParams());
@@ -134,6 +192,8 @@ void TesalatorAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("zoom", zoom.load(), nullptr);
+    if (presetShown.load() >= 0)
+        state.setProperty ("preset", presetShown.load(), nullptr);       // which Preset menu entry was chosen last
     if (auto xml = state.createXml())
     {
         xml->setAttribute ("pluginVersion", JucePlugin_VersionString);
@@ -149,6 +209,10 @@ void TesalatorAudioProcessor::setStateInformation (const void* data, int sizeInB
             const auto tree = juce::ValueTree::fromXml (*xml);
             apvts.replaceState (tree);
             if (tree.hasProperty ("zoom")) setZoom ((int) tree["zoom"]);
+            // Projects saved before presets existed (0.1.0) have no "preset" entry: the menu then shows "Custom".
+            const int shown = tree.hasProperty ("preset") ? juce::jlimit (0, getNumPrograms() - 1, (int) tree["preset"]) : -1;
+            presetShown = shown;
+            programIndex = juce::jmax (0, shown);
         }
 }
 

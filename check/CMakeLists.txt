@@ -28,6 +28,7 @@ target_compile_definitions(TesalatorCheck PRIVATE
 target_link_libraries(TesalatorCheck
     PRIVATE
         tesalator_engine
+        tesalator_engine010
         TesalatorFonts
         juce::juce_audio_processors
         juce::juce_gui_basics

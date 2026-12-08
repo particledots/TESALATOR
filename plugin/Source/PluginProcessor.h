@@ -5,6 +5,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <tesalator/Engine.h>
+#include <tesalator/Presets.h>
 #include "Parameters.h"
 
 class TesalatorAudioProcessor : public juce::AudioProcessor
@@ -27,12 +28,15 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 10.0; }   // the longest Release
 
-    // One program, "Init" (every control at its default). The factory presets arrive in 0.2.0.
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return "Init"; }
+    // Programs = the Preset menu: 0 is "Init" (every control at its default), then the factory presets (engine Presets.h).
+    // A preset never changes Pitch Snap, Scale, Key or Quality.
+    int getNumPrograms() override { return tesalator::presets::kNumPresets; }
+    int getCurrentProgram() override { return programIndex.load(); }
+    void setCurrentProgram (int) override;
+    const juce::String getProgramName (int i) override { return tesalator::presets::name (juce::jlimit (0, getNumPrograms() - 1, i)); }
     void changeProgramName (int, const juce::String&) override {}
+    // The Preset menu entry chosen last (saved with the project), or -1 for a project saved before presets ("Custom").
+    int shownPreset() const { return presetShown.load(); }
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -51,10 +55,12 @@ public:
 
 private:
     void handleMidi (const juce::MidiMessage&);
+    void applyParams (const tesalator::Params&);        // sets every control a preset sets
 
     juce::AudioProcessorValueTreeState apvts;
     tesalator::Engine engine;
     std::atomic<int> zoom { kDefaultZoom };
+    std::atomic<int> programIndex { 0 }, presetShown { 0 };
     juce::AudioBuffer<float> sidechainCopy;              // the side chain, mixed to mono, before the output is written
 
     // Fast access to the current control values (audio thread).

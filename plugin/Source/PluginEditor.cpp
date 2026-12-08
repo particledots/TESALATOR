@@ -170,14 +170,18 @@ TesalatorPanel::TesalatorPanel (TesalatorAudioProcessor& p) : proc (p)
     };
     addAndMakeVisible (zoomMenu);
 
-    // Preset row: the Preset menu (factory presets arrive in 0.2.0, so it is dimmed) and the Quality menu
+    // Preset row: the Preset menu (Init + the factory presets) and the Quality menu
     presetMenu.setName ("Preset");
-    presetMenu.addItem ("Init", 1);
-    presetMenu.setSelectedId (1, juce::dontSendNotification);
-    presetMenu.setBounds (30, 58, 392, 22);
-    presetMenu.setEnabled (false);
-    setDim (presetMenu, true);
+    for (int i = 0; i < proc.getNumPrograms(); ++i)
+        presetMenu.addItem (proc.getProgramName (i), i + 1);
+    presetMenu.setBounds (30, 58, 420, 22);
     addAndMakeVisible (presetMenu);
+    presetMenu.onChange = [this]
+    {
+        const int id = presetMenu.getSelectedId();
+        if (id > 0) { proc.setCurrentProgram (id - 1); shownPresetId = id - 1; }
+    };
+    updatePresetMenu();
     qualityMenu = &menu (quality, "Quality", { 552, 58, 100, 22 });
     qualityMenu->changeItemText (3, "8x heavy");                      // the list's third entry (8x) is the CPU-hungry one
 
@@ -595,8 +599,23 @@ juce::Array<juce::Rectangle<int>> TesalatorPanel::liveAreas() const
     return a;
 }
 
+// The Preset menu shows the entry chosen last ("Custom" for a project saved before presets existed).
+void TesalatorPanel::updatePresetMenu()
+{
+    const int shown = proc.shownPreset();
+    if (shown >= 0)
+        presetMenu.setSelectedId (shown + 1, juce::dontSendNotification);
+    else
+    {
+        presetMenu.setSelectedId (0, juce::dontSendNotification);
+        presetMenu.setText ("Custom", juce::dontSendNotification);
+    }
+    shownPresetId = shown;
+}
+
 void TesalatorPanel::timerCallback()
 {
+    if (proc.shownPreset() != shownPresetId) updatePresetMenu();
     {
         const auto t = qualityMenu->getItemText (qualityMenu->getSelectedItemIndex());     // "8x heavy" also on the closed menu
         if (t.isNotEmpty() && qualityMenu->getText() != t) qualityMenu->setText (t, juce::dontSendNotification);
@@ -661,7 +680,6 @@ void TesalatorPanel::paintArt (juce::Graphics& g)
 
     // Preset row
     frame (g, 14.5f, 48.5f, 651.0f, 36.0f, juce::String::fromUTF8 ("PRESET \xc2\xb7 QUALITY"));
-    smallText (g, "M2", 436.0f, 73.0f, 9.5f, 0.8f);
     rowTitle (g, "QUALITY", 542.0f, 73.5f, J::centredRight);
 
     // Row A: the outside sources

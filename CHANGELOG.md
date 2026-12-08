@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 — milestone 2 (waiting for its test in Logic)
+
+- Factory presets, and the Preset menu turned on: Init, the manual's East Coast, FM and Folded PWM voices, Glide Sub
+  Bass, Wheel Sync Lead, Split Triangle Pad, Stepped Organ, Glass Bell, Fold Pluck, PWM Brass, Self-Patch Growl and
+  Folding Drone. Level matched; they never change Pitch Snap, Scale, Key or Quality. The choice is saved with the
+  project (a 0.1.0 project reads Custom).
+- The control list is unchanged (40 controls), and the sound engine is unchanged: the tests compare it, and a saved
+  0.1.0 project, with a frozen copy of the 0.1.0 engine (`engine/tests/reference/v010`).
+- The panel: the "M2" mark is gone and the Preset menu is a little wider.
+- Fixed: the plugin's hidden description text was cut off at a ";".
+- `check/golden/state-0.2.0.xml` is restored by every later version's check.
+
 ## 0.1.0 — milestone 1 (tested in Logic on both Macs 2026-12-08: works)
 
 - One triangle-core oscillator per voice: Square / Sub (unison, one or two octaves down), Triangle, Sine, the PWM wave

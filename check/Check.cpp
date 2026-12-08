@@ -4,8 +4,10 @@
 //      menu lists). From 0.1.0 on nothing may be renamed, reordered, re-ranged or removed; new controls only at the end.
 //   2. Saved projects: this version's state comes back exactly (with the zoom), and a project saved by every earlier
 //      version (golden/state-<version>.xml, written once by that version) loads with every control as it was saved.
-//   3. Init: every control at its default; the defaults are the engine's first-load settings; Init leaves Pitch Snap,
-//      Scale, Key and Quality alone.
+//   3. The programs (Preset menu): Init sets every control to its default, each factory preset sets exactly what the
+//      engine's Presets.h says; none touches Pitch Snap, Scale, Key or Quality; the chosen preset is saved with the
+//      project (0.1.0 projects show "Custom"). A project saved by 0.1.0 plays, sample for sample, what the frozen
+//      0.1.0 engine plays.
 //   4. Quality 2x / 4x / 8x: every setting is audible at the same loudness; changing it while playing does not click;
 //      the first load makes a clear sound on the first note.
 //   5. MIDI and side chain through the plugin: notes start where they are in the block; pitch bend, mod wheel and
@@ -22,6 +24,8 @@
 
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
+#include <tesalator/Presets.h>
+#include <tesalator010/Engine.h>
 
 #include <algorithm>
 #include <chrono>
@@ -47,7 +51,8 @@ static int checks = 0, failures = 0;
     } while (0)
 
 static constexpr int kShippedControls = 40;                   // 0.1.0
-static const char* const kVersions[] = { "0.1.0" };           // every version whose saved state is stored in golden/
+static const char* const kVersions[] = { "0.1.0", "0.2.0" };  // every version whose saved state is stored in golden/
+static constexpr int kGoldenPreset = 6;                       // the preset chosen in state-0.2.0.xml (then every control moved)
 
 static std::vector<juce::RangedAudioParameter*> allParams (TesalatorAudioProcessor& proc)
 {
@@ -111,7 +116,7 @@ static void testControlList (TesalatorAudioProcessor& proc, const juce::File& go
 }
 
 // Written once per version (an existing file is never replaced): the control list of 0.1.0, and a saved state in the
-// shape this version writes, with every control at a random value.
+// shape this version writes, a preset chosen and then every control at a random value.
 static void writeGolden (const juce::File& goldenDir)
 {
     goldenDir.createDirectory();
@@ -125,6 +130,7 @@ static void writeGolden (const juce::File& goldenDir)
     const auto f = goldenDir.getChildFile (juce::String ("state-") + JucePlugin_VersionString + ".xml");
     if (f.existsAsFile()) { std::printf ("%s exists: not replaced\n", f.getFullPathName().toRawUTF8()); return; }
     TesalatorAudioProcessor proc;
+    proc.setCurrentProgram (kGoldenPreset);
     std::mt19937 g (2026u);
     for (auto* p : allParams (proc))
         p->setValueNotifyingHost (std::uniform_real_distribution<float> (0.0f, 1.0f) (g));
@@ -191,6 +197,15 @@ static void testSavedProjects (const juce::File& goldenDir)
         }
         CHECK (checked >= kShippedControls && wrong == 0, "project saved by %s: %d controls restored, %d wrong", version, checked, wrong);
         CHECK (loaded.getZoom() == (xml->hasAttribute ("zoom") ? xml->getIntAttribute ("zoom") : TesalatorAudioProcessor::kDefaultZoom), "%s: zoom", version);
+        // the Preset menu: 0.1.0 had no presets ("Custom"); later versions save the preset chosen
+        const int wantPreset = juce::String (version) == "0.1.0" ? -1 : kGoldenPreset;
+        CHECK (loaded.shownPreset() == wantPreset, "%s: the Preset menu shows %d (%d)", version, wantPreset, loaded.shownPreset());
+        if (wantPreset < 0)
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> edBase (loaded.createEditor());
+            auto* e = dynamic_cast<TesalatorAudioProcessorEditor*> (edBase.get());
+            CHECK (e != nullptr && e->getPanel().getPresetMenu().getText() == "Custom", "%s: the Preset menu reads Custom", version);
+        }
         std::printf ("saved project of %s: %d controls restored exactly\n", version, checked);
     }
     // A fresh instance plays at 4x and opens at 100 %
@@ -221,11 +236,53 @@ static void testInit()
 {
     TesalatorAudioProcessor proc;
     CHECK (sameSettings (Params(), proc.readParams()), "the control defaults are the engine's first-load settings");
-    CHECK (proc.getNumPrograms() == 1 && proc.getProgramName (0) == "Init", "one program, Init");
+    CHECK (proc.getProgramName (0) == "Init", "the first program is Init");
     std::mt19937 g (100u);
     for (auto* p : allParams (proc)) p->setValueNotifyingHost (std::uniform_real_distribution<float> (0.0f, 1.0f) (g));
     for (auto* p : allParams (proc)) p->setValueNotifyingHost (p->getDefaultValue());
     CHECK (sameSettings (Params(), proc.readParams()), "every control returns to its default (double-click)");
+}
+
+// Each factory preset sets exactly the engine's preset values (as stored by the controls) and leaves the player's
+// Pitch Snap, Scale, Key and Quality alone, whatever they were.
+static void testPresets()
+{
+    TesalatorAudioProcessor fresh;
+    CHECK (fresh.getNumPrograms() == presets::kNumPresets && fresh.getCurrentProgram() == 0 && fresh.shownPreset() == 0,
+           "%d programs, Init chosen at first", fresh.getNumPrograms());
+    int wrongNames = 0, wrong = 0;
+    for (int i = 0; i < presets::kNumPresets; ++i)
+    {
+        if (fresh.getProgramName (i) != presets::name (i)) ++wrongNames;
+        TesalatorAudioProcessor proc;
+        std::mt19937 g (200u + (unsigned) i);
+        for (auto* p : allParams (proc)) p->setValueNotifyingHost (std::uniform_real_distribution<float> (0.0f, 1.0f) (g));
+        const Params before = proc.readParams();
+        proc.setCurrentProgram (i);
+        const Params got = proc.readParams();
+        Params want = presets::get (i);
+        const bool kept = got.snap == before.snap && got.scale == before.scale && got.key == before.key && got.quality == before.quality;
+        want.snap = got.snap; want.scale = got.scale; want.key = got.key; want.quality = got.quality;
+        const bool same = sameSettings (want, got);
+        if (! same || ! kept || proc.getCurrentProgram() != i || proc.shownPreset() != i)
+            if (++wrong < 5) std::printf ("  preset %d (%s): values %s, Snap/Scale/Key/Quality %s\n", i, presets::name (i),
+                                          same ? "right" : "WRONG", kept ? "kept" : "CHANGED");
+    }
+    CHECK (wrongNames == 0, "%d program names differ from the presets", wrongNames);
+    CHECK (wrong == 0, "%d presets set the wrong values or touch Snap / Scale / Key / Quality", wrong);
+
+    // the chosen preset, and an edit made afterwards, are saved with the project
+    TesalatorAudioProcessor a;
+    a.setCurrentProgram (4);
+    set (a, "coarse", 5.0f);
+    juce::MemoryBlock block;
+    a.getStateInformation (block);
+    TesalatorAudioProcessor b;
+    b.setStateInformation (block.getData(), (int) block.getSize());
+    CHECK (b.shownPreset() == 4 && b.getCurrentProgram() == 4, "the chosen preset is saved with the project (%d)", b.shownPreset());
+    CHECK (std::fabs (realValue (param (b, "coarse")) - 5.0f) < 1.0e-3f, "an edit after choosing a preset is kept");
+    std::printf ("presets: %d programs (Init + %d), each sets its values, none touches Snap / Scale / Key / Quality, saved with the project\n",
+                 presets::kNumPresets, presets::kNumPresets - 1);
 }
 
 // ------------------------------------------------------------------------------------------------ audio helpers
@@ -304,6 +361,66 @@ static bool finiteAndBounded (const std::vector<float>& v, double limit, double&
     maxAbs = 0.0;
     for (float x : v) { if (! std::isfinite (x)) return false; maxAbs = std::max (maxAbs, (double) std::fabs (x)); }
     return maxAbs < limit;
+}
+
+// A project saved by 0.1.0, played through this version's plugin, against the frozen 0.1.0 engine given the same
+// settings, notes and side chain: the same, sample for sample.
+static tesalator010::Params oldParams (const Params& a)
+{
+    tesalator010::Params b;
+    b.coarse = a.coarse; b.fine = a.fine; b.lfoMode = a.lfoMode; b.sub = a.sub;
+    b.srcRatio = a.srcRatio; b.srcFine = a.srcFine; b.srcWave = a.srcWave; b.srcKeys = a.srcKeys;
+    b.fmFrom = a.fmFrom; b.fmDepth = a.fmDepth; b.fmType = a.fmType; b.syncFrom = a.syncFrom;
+    b.pwmWidth = a.pwmWidth; b.pwmShape = a.pwmShape; b.pwmFrom = a.pwmFrom; b.pwmAmount = a.pwmAmount;
+    b.fold = a.fold; b.symmetry = a.symmetry; b.foldFrom = a.foldFrom;
+    b.lfoRate = a.lfoRate; b.lfoWave = a.lfoWave; b.scGain = a.scGain;
+    for (int o = 0; o < kNumOutputs; ++o) b.mix[o] = a.mix[o];
+    b.volume = a.volume;
+    b.envAttack = a.envAttack; b.envDecay = a.envDecay; b.envSustain = a.envSustain; b.envRelease = a.envRelease;
+    b.velocity = a.velocity; b.ampMode = a.ampMode;
+    b.voices = a.voices; b.glide = a.glide; b.snap = a.snap; b.scale = a.scale; b.key = a.key; b.quality = a.quality;
+    return b;
+}
+
+static void testOldProjectSound (const juce::File& goldenDir)
+{
+    auto xml = juce::XmlDocument::parse (goldenDir.getChildFile ("state-0.1.0.xml"));
+    if (xml == nullptr) { CHECK (false, "stored state of 0.1.0"); return; }
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary (*xml, block);
+
+    // the stored project as it is, and the same with Quality 4x, a milder pitch and a longer chord
+    for (int variant = 0; variant < 2; ++variant)
+    {
+        Runner r;
+        r.proc.setStateInformation (block.getData(), (int) block.getSize());
+        if (variant == 1) { set (r.proc, "quality", 1.0f); set (r.proc, "coarse", 0.0f); }
+        r.proc.prepareToPlay (48000.0, 256);
+
+        const auto p = oldParams (r.proc.readParams());
+        tesalator010::Engine old;
+        old.setParams (p);
+        old.prepare (48000.0, 256);
+        std::vector<float> want;
+        for (int blockNo = 0; blockNo < 200; ++blockNo)
+        {
+            juce::ScopedNoDenormals noDenormals;
+            if (blockNo == 0) { r.noteOn (57); old.noteOn (57, 100.0f / 127.0f); }
+            if (blockNo == 40) { r.noteOn (64); old.noteOn (64, 100.0f / 127.0f); }
+            if (blockNo == 120) { r.noteOff (57); r.noteOff (64); old.noteOff (57); old.noteOff (64); }
+            r.run (1);
+            std::vector<float> l (256), rr (256);
+            float* ch[2] = { l.data(), rr.data() };
+            old.setParams (p);
+            old.process (ch, 2, 256, nullptr);
+            want.insert (want.end(), l.begin(), l.end());
+        }
+        double mx = 0.0;
+        CHECK (finiteAndBounded (want, 20.0, mx) && mx > 0.001, "0.1.0 project, variant %d: it makes sound (%g)", variant, mx);
+        CHECK (r.out == want, "0.1.0 project, variant %d: this version plays exactly what 0.1.0 played (difference %g)",
+               variant, diffOf (r.out, want, 0));
+    }
+    std::printf ("old project: a project saved by 0.1.0 plays sample for sample as on the frozen 0.1.0 engine\n");
 }
 
 // ------------------------------------------------------------------------------------------------ 4. quality
@@ -578,7 +695,7 @@ static void testPanel()
             if (panel.findControl (juce::String (id) + ":" + juce::String (v)) != nullptr) ++lamps;
     CHECK (lamps == 3 * (kNumPatch - 1) + 2, "patch bay: %d lamps", lamps);
 
-    // At first load only the Preset menu (it comes with 0.2.0) and the side chain gain (nothing patched) are dimmed
+    // At first load only the side chain gain (nothing patched) is dimmed
     auto dimmedNow = [&]
     {
         juce::StringArray d;
@@ -586,8 +703,12 @@ static void testPanel()
         d.sort (false);
         return d.joinIntoString (" ");
     };
-    CHECK (dimmedNow() == "Preset scGain", "dimmed at first load: %s", dimmedNow().toRawUTF8());
-    CHECK (! panel.getPresetMenu().isEnabled(), "the Preset menu waits for 0.2.0");
+    CHECK (dimmedNow() == "scGain", "dimmed at first load: %s", dimmedNow().toRawUTF8());
+    {
+        auto& pm = panel.getPresetMenu();
+        CHECK (pm.isEnabled() && pm.getNumItems() == presets::kNumPresets && pm.getText() == "Init",
+               "Preset menu: %d entries, shows %s", pm.getNumItems(), pm.getText().toRawUTF8());
+    }
     auto lit = [&] (const char* id) { return TsStyle::dimOf (*panel.findControl (id)) > 0.99f; };
 
     // Patch lamps: a click patches the source, a second click unplugs; sections follow
@@ -659,6 +780,26 @@ static void testPanel()
         for (int i = 0; i < 40; ++i) { b.clear(); proc.processBlock (b, m); }
         panel.tickNow();
         checkTexts (panel, "Coarse with decimals");
+    }
+
+    // Choosing a preset from the menu applies it; the menu follows a preset chosen in Logic; and with every preset the
+    // texts still fit
+    {
+        auto& pm = panel.getPresetMenu();
+        pm.setSelectedId (9, juce::sendNotificationSync);          // Glass Bell
+        CHECK (proc.getCurrentProgram() == 8 && value ("srcRatio") == 8, "choosing Glass Bell in the Preset menu applies it (%d)", proc.getCurrentProgram());
+        proc.setCurrentProgram (12);
+        panel.tickNow();
+        CHECK (pm.getText() == presets::name (12), "the Preset menu follows a preset chosen in Logic (%s)", pm.getText().toRawUTF8());
+        CHECK (! lit ("envAttack") && ! lit ("voices"), "Folding Drone dims the envelope and Voices");
+        for (int i = 0; i < presets::kNumPresets; ++i)
+        {
+            proc.setCurrentProgram (i);
+            panel.tickNow();
+            checkTexts (panel, presets::name (i));
+        }
+        proc.setCurrentProgram (0);
+        panel.tickNow();
     }
 
     // Quality menu
@@ -760,6 +901,7 @@ static void testAutomation()
                     p->setValueNotifyingHost (std::uniform_real_distribution<float> (0.0f, 1.0f) (g));
             if (b % 7 == 0) r.noteOn (36 + std::uniform_int_distribution<int> (0, 48) (g), 100);
             if (b % 11 == 0) r.noteOff (36 + std::uniform_int_distribution<int> (0, 48) (g), 200);
+            if (b % 37 == 0) r.proc.setCurrentProgram ((b / 37) % presets::kNumPresets);
             r.run (1);
         }
         double mx;
@@ -835,6 +977,11 @@ static void writeSnapshots (const juce::File& dir)
       shoot (r, "panel-sidechain-fold-75.png", 0, { 40 }); }
     { Runner r; set (r.proc, "ampMode", 1.0f); set (r.proc, "quality", 2.0f); set (r.proc, "lfoMode", 1.0f);
       set (r.proc, "coarse", 24.0f); shoot (r, "panel-drone-lfo-8x-150.png", 3, {}, 400); }
+    // some factory presets
+    { Runner r; r.proc.setCurrentProgram (1); shoot (r, "panel-preset-east-coast-100.png", 1, { 48, 55, 60 }); }
+    { Runner r; r.proc.setCurrentProgram (3); shoot (r, "panel-preset-folded-pwm-100.png", 1, { 48 }, 200); }
+    { Runner r; r.proc.setCurrentProgram (5); shoot (r, "panel-preset-wheel-sync-lead-125.png", 2, { 60 }); }
+    { Runner r; r.proc.setCurrentProgram (12); shoot (r, "panel-preset-folding-drone-150.png", 3, {}, 400); }
     // the PWM shape at the four ends of Width and Shape, as on page 9 of the manual
     const char* corners[4] = { "split-narrow", "split-wide", "steps-narrow", "steps-wide" };
     for (int k = 0; k < 4; ++k)
@@ -863,7 +1010,9 @@ int main (int argc, char** argv)
         testControlList (proc, goldenDir);
     }
     testSavedProjects (goldenDir);
+    testOldProjectSound (goldenDir);
     testInit();
+    testPresets();
     testQuality();
     testMidiAndSidechain();
     testPanel();

@@ -2,6 +2,8 @@
 // (The measuring helpers, and the pitch-rule, voice and level checks, follow Triune's and COMPLICATOR's self-tests.)
 
 #include "tesalator/Engine.h"
+#include "tesalator/Presets.h"
+#include "tesalator010/Engine.h"
 #include "tesalator/Pitch.h"
 #include "tesalator/Scales.h"
 #include "tesalator/Shapes.h"
@@ -993,6 +995,229 @@ static void testCpu()
     std::printf ("  no note playing, panel open (one voice runs for the scopes): %.2f\n", cs);
 }
 
+// ------------------------------------------------------------------------------------------------ 0.2.0: old sounds unchanged
+
+// One performance, written so it runs on either engine (the current one, or the frozen 0.1.0 copy): everything a project
+// can hold is set from a seeded random generator, with notes, bend, wheel, aftertouch and a side chain, and knobs,
+// patches, Quality and the amp mode changing while it plays. The scopes are on for every other performance.
+template <class EngineT, class ParamsT>
+static std::vector<float> perform (unsigned seed, double rate)
+{
+    std::mt19937 g (seed);
+    std::uniform_real_distribution<float> u (0.0f, 1.0f);
+    auto pick = [&] (int n) { return std::min (n - 1, (int) (u (g) * (float) n)); };
+    ParamsT a;
+    auto change = [&] (float chance)
+    {
+        auto now = [&] { return u (g) < chance; };
+        if (now()) a.coarse = (u (g) - 0.5f) * 48.0f;
+        if (now()) a.fine = u (g) * 2.0f - 1.0f;
+        if (now()) a.lfoMode = u (g) < 0.1f;
+        if (now()) a.sub = pick (3);
+        if (now()) a.srcRatio = pick (16);
+        if (now()) a.srcFine = u (g) * 2.0f - 1.0f;
+        if (now()) a.srcWave = pick (4);
+        if (now()) a.srcKeys = u (g) < 0.7f;
+        if (now()) a.fmFrom = pick (13);
+        if (now()) a.fmDepth = u (g);
+        if (now()) a.fmType = pick (2);
+        if (now()) a.syncFrom = pick (3);
+        if (now()) a.pwmWidth = u (g);
+        if (now()) a.pwmShape = u (g);
+        if (now()) a.pwmFrom = pick (13);
+        if (now()) a.pwmAmount = u (g) * 2.0f - 1.0f;
+        if (now()) a.fold = u (g);
+        if (now()) a.symmetry = u (g) * 2.0f - 1.0f;
+        if (now()) a.foldFrom = pick (13);
+        if (now()) a.lfoRate = 0.02f + u (g) * 29.98f;
+        if (now()) a.lfoWave = pick (6);
+        if (now()) a.scGain = u (g) * 24.0f;
+        for (float& m : a.mix) if (now()) m = u (g);
+        if (now()) a.volume = 0.2f + u (g) * 0.5f;
+        if (now()) a.envAttack = u (g) * 0.5f;
+        if (now()) a.envDecay = u (g) * 0.7f;
+        if (now()) a.envSustain = u (g);
+        if (now()) a.envRelease = u (g) * 0.6f;
+        if (now()) a.velocity = u (g);
+        if (u (g) < chance * 0.2f) a.ampMode = pick (2);
+        if (u (g) < chance * 0.4f) a.voices = pick (8);
+        if (now()) a.glide = u (g) < 0.5f ? 0.0f : u (g);
+        if (u (g) < chance * 0.4f) a.snap = pick (3);
+        if (u (g) < chance * 0.4f) a.scale = pick (29);
+        if (u (g) < chance * 0.4f) a.key = pick (12);
+        if (u (g) < chance * 0.3f) a.quality = pick (3);
+    };
+    change (0.8f);                                   // a "project": most controls away from their defaults
+    EngineT e;
+    e.setParams (a);
+    e.prepare (rate, 256);
+    e.setScopeActive ((seed & 1u) != 0u);
+    std::vector<float> out (160 * 256), side (256);
+    for (int b = 0; b < 160; ++b)
+    {
+        if (b % 4 == 0) change (0.06f);
+        if (b == 0 || u (g) < 0.12f) e.noteOn (30 + pick (60), 0.2f + 0.8f * u (g));
+        if (u (g) < 0.07f) e.noteOff (30 + pick (60));
+        if (u (g) < 0.01f) e.allNotesOff();
+        if (u (g) < 0.05f) e.pitchBend (u (g) * 4.0f - 2.0f);
+        if (u (g) < 0.05f) e.modWheel (u (g));
+        if (u (g) < 0.05f) e.aftertouch (u (g));
+        for (float& s : side) s = u (g) - 0.5f;
+        e.setParams (a);
+        float* ch[1] = { out.data() + b * 256 };
+        e.process (ch, 1, 256, (seed % 3u) != 0u ? side.data() : nullptr);
+    }
+    return out;
+}
+
+static void testOldSounds()
+{
+    int different = 0, silent = 0;
+    constexpr int kRuns = 90;
+    for (int r = 0; r < kRuns; ++r)
+    {
+        const double rate = r % 3 == 0 ? 44100.0 : (r % 3 == 1 ? 48000.0 : 96000.0);
+        const auto now = perform<Engine, Params> (500u + (unsigned) r, rate);
+        const auto old = perform<tesalator010::Engine, tesalator010::Params> (500u + (unsigned) r, rate);
+        if (now != old) ++different;
+        if (peak (old) < 1.0e-4) ++silent;
+    }
+    // the first-load sound, held
+    {
+        auto play = [] (auto& e, const auto& p)
+        {
+            e.setParams (p);
+            e.prepare (kSr, kBlock);
+            e.noteOn (60, 100.0f / 127.0f);
+            std::vector<float> v (200 * kBlock);
+            for (int b = 0; b < 200; ++b) { float* ch[1] = { v.data() + b * kBlock }; e.process (ch, 1, kBlock); }
+            return v;
+        };
+        Engine a;
+        tesalator010::Engine b;
+        CHECK (play (a, Params()) == play (b, tesalator010::Params()), "the first-load sound is the 0.1.0 sound, sample for sample");
+    }
+    std::printf ("against the frozen 0.1.0 engine: %d performances, %d differ, %d silent\n", kRuns, different, silent);
+    CHECK (different == 0, "%d of %d performances differ from the 0.1.0 engine", different, kRuns);
+    CHECK (silent < kRuns / 5, "the performances make sound (%d silent)", silent);
+}
+
+// ------------------------------------------------------------------------------------------------ 0.2.0: presets
+
+static std::vector<float> renderAt (const Params& p, double sr, int note, double len, double skip, float wheel = 0.0f,
+                                    int chord = 0)
+{
+    Engine e;
+    e.setParams (p);
+    e.modWheel (wheel);
+    e.prepare (sr, kBlock);
+    e.noteOn (note, 100.0f / 127.0f);
+    if (chord > 0) { e.noteOn (note + 7, 100.0f / 127.0f); e.noteOn (note + 12, 100.0f / 127.0f); e.noteOn (note + 16, 100.0f / 127.0f); }
+    std::vector<float> v ((size_t) ((len + skip) * sr));
+    for (size_t pos = 0; pos < v.size(); pos += kBlock)
+    {
+        const int n = (int) std::min<size_t> (kBlock, v.size() - pos);
+        float* ch[1] = { v.data() + pos };
+        e.process (ch, 1, n);
+    }
+    return std::vector<float> (v.begin() + (long) (skip * sr), v.end());
+}
+
+static void testPresets()
+{
+    using namespace presets;
+    CHECK (kNumPresets == 13 && kNumManual == 3, "Init, 3 from the manual and 9 more (%d)", kNumPresets);
+    for (int i = 0; i < kNumPresets; ++i)
+        for (int j = i + 1; j < kNumPresets; ++j)
+            CHECK (std::string (name (i)) != name (j), "preset names %d and %d are the same", i, j);
+    CHECK (renderAt (get (0), kSr, 60, 0.3, 0.0) == renderAt (Params(), kSr, 60, 0.3, 0.0), "Init is the first-load sound");
+
+    const Params def;
+    std::printf ("presets (C4, velocity 100; dB against Init, 48 kHz; peak of a four-note chord):\n");
+    for (int i = 0; i < kNumPresets; ++i)
+    {
+        const Params p = get (i);
+        CHECK (p.snap == def.snap && p.scale == def.scale && p.key == def.key && p.quality == def.quality,
+               "preset %d (%s) touches Pitch Snap, Scale, Key or Quality", i, name (i));
+        CHECK (p.fmFrom != PatSidechain && p.pwmFrom != PatSidechain && p.foldFrom != PatSidechain && p.syncFrom != SyncSidechain,
+               "preset %d (%s) needs the side chain", i, name (i));
+        // every setting inside its range
+        auto unit = [] (float v) { return v >= 0.0f && v <= 1.0f; };
+        bool ok = std::fabs (p.coarse) <= 48 && std::fabs (p.fine) <= 1 && p.sub >= 0 && p.sub <= 2 && p.srcRatio >= 0
+               && p.srcRatio < kNumRatios && std::fabs (p.srcFine) <= 1 && p.srcWave >= 0 && p.srcWave <= 3
+               && p.fmFrom >= 0 && p.fmFrom < kNumPatch && p.pwmFrom >= 0 && p.pwmFrom < kNumPatch && p.foldFrom >= 0
+               && p.foldFrom < kNumPatch && p.syncFrom >= 0 && p.syncFrom <= 2 && unit (p.fmDepth) && unit (p.pwmWidth)
+               && unit (p.pwmShape) && std::fabs (p.pwmAmount) <= 1 && unit (p.fold) && std::fabs (p.symmetry) <= 1
+               && p.lfoRate >= 0.02f && p.lfoRate <= 30.0f && p.lfoWave >= 0 && p.lfoWave <= 5 && unit (p.volume)
+               && unit (p.envAttack) && unit (p.envDecay) && unit (p.envSustain) && unit (p.envRelease) && unit (p.velocity)
+               && p.voices >= 0 && p.voices <= 7 && unit (p.glide);
+        for (float m : p.mix) ok = ok && unit (m);
+        CHECK (ok, "preset %d (%s): a setting is out of range", i, name (i));
+
+        // Struck sounds (little or no sustain) are measured over the start of the note; slow ones over a longer stretch.
+        const bool drone = p.ampMode == AmpDrone;
+        const bool struck = ! drone && p.envSustain < 0.2f;
+        const double skip = struck ? 0.0 : (p.envAttack > 0.6f ? 1.5 : 0.6);
+        const double len = struck ? 0.3 : (drone ? 12.5 : (p.envAttack > 0.6f ? 3.0 : 2.0));
+        double d60 = 0.0;
+        for (double rate : { 44100.0, 48000.0, 96000.0 })
+            for (int note : { 36, 60, 84 })
+            {
+                if (rate != 48000.0 && note != 60) continue;
+                const auto v = renderAt (p, rate, note, len, skip);
+                const auto r = renderAt (init(), rate, note, len, skip);
+                const double d = dB (rms (v) / rms (r));
+                const double limit = note == 60 ? 1.5 : 3.0;
+                CHECK (finite (v) && peak (v) < 0.6, "preset %d (%s) at %.0f Hz, note %d: peak %.2f", i, name (i), rate, note, peak (v));
+                CHECK (std::fabs (d) < limit, "preset %d (%s) at %.0f Hz, note %d: %+.1f dB against Init", i, name (i), rate, note, d);
+                if (rate == 48000.0 && note == 60) d60 = d;
+            }
+        const double chord = peak (renderAt (p, kSr, 48, 3.0, 0.0, 0.0f, 1));
+        CHECK (chord < 1.0, "preset %d (%s): a four-note chord peaks at %.2f", i, name (i), chord);
+        std::printf ("  %-20s %+5.1f dB, chord peak %.2f\n", name (i), d60, chord);
+        // it speaks at once enough to be heard (within the first second of the first note)
+        CHECK (rms (renderAt (p, kSr, 60, 1.0, 0.0)) > 0.03, "preset %d (%s): quiet in the first second", i, name (i));
+        // the same loudness at the other qualities
+        const auto v4 = renderAt (p, kSr, 60, std::min (len, 2.0), skip);
+        for (int q : { 0, 2 })
+        {
+            Params pq = p; pq.quality = q;
+            const double d = dB (rms (renderAt (pq, kSr, 60, std::min (len, 2.0), skip)) / rms (v4));
+            CHECK (std::fabs (d) < 1.0, "preset %d (%s) at quality %d: %+.2f dB from 4x", i, name (i), q, d);
+        }
+        CHECK (renderAt (p, kSr, 60, 0.3, 0.2) == renderAt (p, kSr, 60, 0.3, 0.2), "preset %d is not repeatable", i);
+    }
+
+    // What the presets are meant to do.
+    {   // The manual's three patches use the outputs and leads the manual names
+        const Params east = get (1), fm = get (2), folded = get (3);
+        CHECK (east.sub == SubOne && east.mix[OutSquare] > 0 && east.mix[OutPwm] > 0 && east.mix[OutTri] > 0
+               && east.mix[OutSine] == 0 && east.mix[OutFold] == 0, "East Coast: Square (one octave down), PWM and Triangle");
+        CHECK (fm.mix[OutSine] > 0 && fm.mix[OutSquare] + fm.mix[OutTri] + fm.mix[OutPwm] + fm.mix[OutFold] == 0
+               && fm.fmFrom == PatSource && fm.srcWave == SourceSine && fm.fmType == FmLinear && fm.fmDepth > 0, "FM Voice: Sine, sine into FM");
+        CHECK (folded.mix[OutFold] > 0 && folded.mix[OutSquare] + folded.mix[OutTri] + folded.mix[OutSine] + folded.mix[OutPwm] == 0
+               && folded.foldFrom == PatPwm, "Folded PWM: the wavefolder, PWM into Fold");
+    }
+    {   // In tune: the FM Voice and the Wheel Sync Lead (wheel down) repeat once for each C4 (or exact harmonics of it)
+        for (int i : { 2, 5 })
+        {
+            const double off = aliasDb (renderAt (get (i), kSr, 60, 0.75, 1.0), hz (60) * (i == 5 ? 0.5 : 1.0));
+            std::printf ("%s: energy away from the note's harmonics %.1f dB\n", name (i), off);
+            CHECK (off < -40.0, "%s is in tune with the note (%.1f dB)", name (i), off);
+        }
+        // Glass Bell: 3.5 x, so it is meant to be inharmonic
+        const double bell = aliasDb (renderAt (get (8), kSr, 57, 0.75, 0.05), hz (57));   // (aliasDb reads 32768 samples)
+        CHECK (bell > -20.0, "Glass Bell is inharmonic (%.1f dB)", bell);
+    }
+    {   // The Wheel Sync Lead's wheel and the Self-Patch Growl's lead are really heard
+        const double wheel = difference (renderAt (get (5), kSr, 60, 1.0, 0.5), renderAt (get (5), kSr, 60, 1.0, 0.5, 1.0f));
+        Params dry = get (11);
+        dry.foldFrom = PatOff;
+        const double lead = difference (renderAt (get (11), kSr, 60, 1.0, 0.5), renderAt (dry, kSr, 60, 1.0, 0.5));
+        CHECK (wheel > 0.02 && lead > 0.02, "wheel %.3f, self-patch %.3f", wheel, lead);
+    }
+}
+
 int main()
 {
     testPitchRules();
@@ -1008,6 +1233,8 @@ int main()
     testNoClicks();
     testQuality();
     testTrim();
+    testOldSounds();
+    testPresets();
     testCpu();
     std::printf ("engine tests: %d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
